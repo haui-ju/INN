@@ -708,13 +708,17 @@ def dax_tarjeta(k, plan, metas):
     op = "<=" if m["cmp"] == "<=" else ">="
     sent = "o menos" if m["cmp"] == "<=" else "o más"
     meta = f"CALCULATE ( AVERAGE ( fMetaKpi[meta] ), dKpi[kpi_key] = {n} )"
+    soles = m["meta_texto"].startswith("S/")  # meta en soles: no se divide entre 100 ni se escribe «%»
+    meta_txt = 'IF ( ISBLANK ( meta ), \"Pendiente\", \"S/ \" & FORMAT ( meta, \"0.00\" ) & \" ' + sent + '\" )' if soles else \
+        'IF ( ISBLANK ( meta ), \"Pendiente\", FORMAT ( meta, \"0\" ) & \" % ' + sent + '\" )'
+    den = "" if soles else " / 100"
     return [
         (f"Meta texto {k}",
-         f"VAR meta = {meta}\nRETURN\n    \"Meta: \" & IF ( ISBLANK ( meta ), \"Pendiente\", FORMAT ( meta, \"0\" ) & \" % {sent}\" ) & \" · \" & [Mes de referencia]",
+         f"VAR meta = {meta}\nRETURN\n    \"Meta: \" & {meta_txt} & \" · \" & [Mes de referencia]",
          f"Subtítulo de la tarjeta de {k}: «Meta: {m['meta_texto']} · mes». La meta sale de fMetaKpi[meta], no está escrita a mano."),
         (f"Estado {k}",
-         f"VAR valor = [{med['nombre']}]\nVAR meta = {meta} / 100\nRETURN\n    IF ( ISBLANK ( meta ), \"– Sin meta\", IF ( valor {op} meta, \"✔ Cumple\", \"✖ No cumple\" ) )",
-         f"Texto del chip de {k}. Cumple si el valor es {'menor o igual' if op == '<=' else 'mayor o igual'} a la meta; sin meta muestra «– Sin meta». Se divide entre 100 porque la meta se guarda como 12 y la medida devuelve 0.12."),
+         f"VAR valor = [{med['nombre']}]\nVAR meta = {meta}{den}\nRETURN\n    IF ( ISBLANK ( meta ), \"– Sin meta\", IF ( valor {op} meta, \"✔ Cumple\", \"✖ No cumple\" ) )",
+         f"Texto del chip de {k}. Cumple si el valor es {'menor o igual' if op == '<=' else 'mayor o igual'} a la meta; sin meta muestra «– Sin meta». " + ("La meta está en soles y se compara directo con el precio." if soles else "Se divide entre 100 porque la meta se guarda como 12 y la medida devuelve 0.12.")),
         (f"Color estado {k}",
          f"SWITCH ( LEFT ( [Estado {k}], 1 ), \"✔\", \"{COLOR_OK}\", \"✖\", \"{COLOR_MAL}\", \"{COLOR_SIN}\" )",
          f"Color del chip de {k} (verde, rojo o gris). Se usa en Formato condicional ▸ Valor del campo."),
@@ -753,13 +757,17 @@ def caja_tarjeta(k, plan, metas, pc=""):
         campos.append(("Valor grande (DAX)", medidas_html(plan, {}, [med["codigo"]])))
     if med:
         mt, est, col = dax_tarjeta(k, plan, metas)
-        campos.append(("Texto de meta (DAX)", dax_bloque(*mt)))
-        campos.append(("Chip de estado (DAX)", dax_bloque(*est)))
-        campos.append(("Color del chip (DAX)", dax_bloque(*col)))
-        campos.append(("Mes de referencia (DAX)", dax_bloque(*MES_REF) + "<span>Es la misma para todas las tarjetas: créala una vez.</span>"))
+        def bloque(x, extra=""):
+            if x[0] in MEDIDAS_CREADAS:
+                return f'<div class="med"><b>[{esc(x[0])}]</b> · ✔ ya la creaste (no hay que hacer nada)</div>'
+            return dax_bloque(*x) + extra
+        campos.append(("Texto de meta (DAX)", bloque(mt)))
+        campos.append(("Chip de estado (DAX)", bloque(est)))
+        campos.append(("Color del chip (DAX)", bloque(col)))
+        campos.append(("Mes de referencia (DAX)", bloque(MES_REF, "<span>Es la misma para todas las tarjetas: créala una vez.</span>")))
     pasos = [
         f"Arrastra <b>[{esc(med['nombre'] if med else k)}]</b> al campo <b>Campo</b> de la tarjeta: es el número grande.",
-        f"Formato de la medida: Herramientas de medida ▸ Formato ▸ {'Moneda, 2 decimales' if k == 'KPI-06' else 'Porcentaje, 1 decimal'} (si no, sale 0.08 en vez de 8.0 %).",
+        f"Formato de la medida: Herramientas de medida ▸ Formato ▸ {'Moneda con símbolo S/, 2 decimales (si no, sale 6.29 sin el símbolo)' if k == 'KPI-06' else 'Porcentaje, 1 decimal (si no, sale 0.08 en vez de 8.0 %)'}.",
         f"<b>Chip:</b> en Visualizaciones ▸ Formato ▸ Elementos visuales ▸ <b>Etiquetas de referencia</b> ▸ enciéndelas ▸ <b>Valor</b>: arrastra <b>[Estado {k}]</b>. "
         "Si tu versión no tiene Etiquetas de referencia, pon una segunda tarjeta pequeña con esa medida pegada a la primera.",
         f"<b>Color del chip:</b> en esa misma etiqueta, color del texto ▸ <b>fx</b> ▸ Formato por: <b>Valor del campo</b> ▸ campo: <b>[Color estado {k}]</b>.",
@@ -787,7 +795,7 @@ def seccion_medidas_tarjetas(plan, metas):
             out.append((t[0], "tabla de KPI", t))
     vistos, filas = set(), []
     for n, (nombre, uso, (nom, dax, expl)) in enumerate(out, 1):
-        if nombre in vistos:
+        if nombre in vistos or nombre in MEDIDAS_CREADAS:
             continue
         vistos.add(nombre)
         filas.append(f'<div class="caja"><h4><span class="num">{len(filas) + 1}</span> [{esc(nom)}]</h4><p class="cm">Texto o color · medida DAX</p>'
