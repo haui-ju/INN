@@ -1,8 +1,0 @@
-kpi_key,kpi,objetivo,tiene_meta,frecuencia
-1,Calidad de datos del ETL,OE-01,TRUE,Por carga
-2,Margen de contribución por canal y producto,OE-02,TRUE,Mensual
-3,Margen neto global,OE-02,TRUE,Mensual
-4,Porcentaje de merma por turno,OE-03,TRUE,Diaria
-5,Precisión del pronóstico de demanda,OE-03,TRUE,Semanal
-6,Precio promedio del pollo vivo por kilogramo,OE-04,TRUE,Semanal
-7,KPI con meta en el dashboard,OE-05,TRUE,Por carga
